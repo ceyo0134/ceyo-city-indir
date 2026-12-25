@@ -1,10 +1,11 @@
 name: Yayinla
 
-# Oyunun derlendigi depodaki son surumu buraya aktarir. Oyun ve Ceyo Launcher guncellemeyi sadece buradan ceker.
+# Oyunun derlendigi depodaki DENENMIS surumu buraya aktarir. Kendiliginden calismaz: surum denenip onaylaninca elle baslatilir.
+# Oyun ve Ceyo Launcher guncellemeyi sadece buradan ceker.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '7,27,47 * * * *'
+    inputs:
+      no: { description: "derleme numarasi (ornek: 189)", required: true }
 
 permissions:
   contents: write
@@ -23,11 +24,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Yeni sürüm var mı?
         id: bak
+        env: { NO: "${{ inputs.no }}" }
         run: |
-          TAG=$(gh release view -R "$K" --json tagName -q .tagName)
+          [[ "$NO" =~ ^[0-9]+$ ]] || { echo "numara yanlis"; exit 1; }
+          TAG="build-$NO"
           AD=$(gh release view "$TAG" -R "$K" --json assets -q '[.assets[].name]|join(" ")')
           echo "son surum: $TAG ($AD)"
-          for f in CeyoCity.apk CeyoCity-PC.zip CeyoLauncher.zip pc.json; do case " $AD " in *" $f "*) ;; *) echo "eksik: $f, aktarilmadi"; exit 0;; esac; done
+          for f in CeyoCity.apk CeyoCity-PC.zip CeyoLauncher.zip CeyoLauncher.apk pc.json apk.json; do case " $AD " in *" $f "*) ;; *) echo "eksik: $f, aktarilmadi"; exit 1;; esac; done
           if [ "$(gh release view "$TAG" -R "$B" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then echo "zaten burada"; exit 0; fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: İndir ve doğrula
@@ -35,16 +38,16 @@ jobs:
         env: { TAG: "${{ steps.bak.outputs.tag }}" }
         run: |
           set -euo pipefail
-          mkdir d; gh release download "$TAG" -R "$K" -D d -p CeyoCity.apk -p CeyoCity-PC.zip -p CeyoLauncher.zip -p pc.json
+          mkdir d; gh release download "$TAG" -R "$K" -D d -p CeyoCity.apk -p CeyoCity-PC.zip -p CeyoLauncher.zip -p CeyoLauncher.apk -p pc.json -p apk.json
           # GitHub'in tuttugu ozetlerle karsilastir
-          gh api "repos/$K/releases/tags/$TAG" --jq '.assets[]|select(.digest!=null)|(.digest|ltrimstr("sha256:"))+"  d/"+.name' > oz.txt; grep -v pc.json oz.txt | sha256sum -c -
-          # PC surumu: imza + boyut + ozet
-          jq -r .bilgi d/pc.json | base64 -d > b.json; jq -r .imza d/pc.json | base64 -d > b.sig
-          openssl dgst -sha256 -verify pc_acik.pem -signature b.sig b.json
-          [ "build-$(jq -r .no b.json)" = "$TAG" ]
-          [ "$(jq -r .sha256 b.json)" = "$(sha256sum d/CeyoCity-PC.zip | cut -d' ' -f1)" ]
-          jq -s '{surumler: ((.[0].surumler + [.[1]]) | unique_by(.bilgi) | sort_by(.bilgi|@base64d|fromjson|.no) | reverse)}' surumler.json d/pc.json > s.json
-          jq -r '.surumler[]|.bilgi|@base64d|fromjson|.surum' s.json
+          gh api "repos/$K/releases/tags/$TAG" --jq '.assets[]|select(.digest!=null)|(.digest|ltrimstr("sha256:"))+"  d/"+.name' > oz.txt; grep -v json oz.txt | sha256sum -c -
+          # imza + boyut + ozet: PC ZIP'i ve APK
+          dogrula() { jq -r .bilgi "$1" | base64 -d > "$3"; jq -r .imza "$1" | base64 -d > i.sig; openssl dgst -sha256 -verify pc_acik.pem -signature i.sig "$3"
+            [ "build-$(jq -r .no "$3")" = "$TAG" ]; [ "$(jq -r .sha256 "$3")" = "$(sha256sum "$2" | cut -d' ' -f1)" ]; }
+          dogrula d/pc.json d/CeyoCity-PC.zip b.json; dogrula d/apk.json d/CeyoCity.apk a.json
+          jq -s 'def ekle(l; y): (l // []) + [y] | unique_by(.bilgi) | sort_by(.bilgi|@base64d|fromjson|.no) | reverse;
+            {surumler: ekle(.[0].surumler; .[1]), android: ekle(.[0].android; .[2])}' surumler.json d/pc.json d/apk.json > s.json
+          jq -r '(.surumler[]|"PC "+(.bilgi|@base64d|fromjson|.surum)),(.android[]|"Android "+(.bilgi|@base64d|fromjson|.surum))' s.json
       - name: Yayınla
         if: steps.bak.outputs.tag != ''
         env: { TAG: "${{ steps.bak.outputs.tag }}" }
@@ -54,21 +57,17 @@ jobs:
           {
             echo "## İndir"; echo
             echo "| | |"; echo "|---|---|"
-            echo "| **Android** | [CeyoCity.apk](https://github.com/$B/releases/download/$TAG/CeyoCity.apk) |"
+            echo "| **Android** | [CeyoLauncher.apk](https://github.com/$B/releases/download/$TAG/CeyoLauncher.apk) |"
             echo "| **Bilgisayar (Windows)** | [CeyoLauncher.zip](https://github.com/$B/releases/download/$TAG/CeyoLauncher.zip) |"
             echo; echo "Bilgisayarda ZIP'i bir klasöre çıkar, **CeyoLauncher.exe**'yi aç. Oyunu ve güncellemeleri launcher indirir."
-            echo "Launcher istemeyen için oyunun kendisi: [CeyoCity-PC.zip](https://github.com/$B/releases/download/$TAG/CeyoCity-PC.zip)"
+            echo "Android'de launcher'ı kur, aç, oyunu o indirip kurar."
+            echo; echo "Launcher istemeyen için oyunun kendisi: [CeyoCity.apk](https://github.com/$B/releases/download/$TAG/CeyoCity.apk) (Android), [CeyoCity-PC.zip](https://github.com/$B/releases/download/$TAG/CeyoCity-PC.zip) (Windows)"
             echo; echo "## Bu sürümde"; echo
             jq -r '.notlar[]|"- "+.' b.json
           } > not.md
           gh release delete "$TAG" -R "$B" --yes --cleanup-tag 2>/dev/null || true     # yarim kalmis taslak
-          gh release create "$TAG" -R "$B" --target main --draft --title "Ceyo City $S" --notes-file not.md d/CeyoCity.apk d/CeyoCity-PC.zip d/CeyoLauncher.zip surumler.json
+          gh release create "$TAG" -R "$B" --target main --draft --title "Ceyo City $S" --notes-file not.md d/CeyoCity.apk d/CeyoCity-PC.zip d/CeyoLauncher.zip d/CeyoLauncher.apk surumler.json
           gh release edit "$TAG" -R "$B" --draft=false --latest
           git add surumler.json
           git -c user.name=ceyo0134 -c user.email=ceyo0134@users.noreply.github.com commit -qm "Ceyo City $S" && git push -q
           echo "https://github.com/$B/releases/tag/$TAG"
-      - name: Zamanlayıcı kapanmasın (60 gün hareketsiz depoda GitHub durdurur)
-        if: steps.bak.outputs.tag == ''
-        run: |
-          Y=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 )); echo "son hareket: $Y gun once"
-          [ "$Y" -lt 40 ] || { git -c user.name=ceyo0134 -c user.email=ceyo0134@users.noreply.github.com commit -q --allow-empty -m "zamanlayici" && git push -q; }
