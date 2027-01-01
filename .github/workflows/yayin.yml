@@ -5,7 +5,10 @@ name: Yayinla
 on:
   workflow_dispatch:
     inputs:
-      no: { description: "derleme numarasi (ornek: 189)", required: true }
+      no:
+        description: "derleme numarasi, ornek 189"
+        required: true
+        type: string
 
 permissions:
   contents: write
