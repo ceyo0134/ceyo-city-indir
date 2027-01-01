@@ -5,7 +5,7 @@ name: Yayinla
 on:
   workflow_dispatch:
     inputs:
-      no:
+      surum_no:
         description: "derleme numarasi, ornek 189"
         required: true
         type: string
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Yeni sürüm var mı?
         id: bak
-        env: { NO: "${{ inputs.no }}" }
+        env: { NO: "${{ inputs.surum_no }}" }
         run: |
           [[ "$NO" =~ ^[0-9]+$ ]] || { echo "numara yanlis"; exit 1; }
           TAG="build-$NO"
