@@ -30,7 +30,7 @@ jobs:
           TAG="build-$NO"
           AD=$(gh release view "$TAG" -R "$K" --json assets -q '[.assets[].name]|join(" ")')
           echo "son surum: $TAG ($AD)"
-          for f in CeyoCity.apk CeyoCity-PC.zip CeyoLauncher.zip CeyoLauncher.apk pc.json apk.json; do case " $AD " in *" $f "*) ;; *) echo "eksik: $f, aktarilmadi"; exit 1;; esac; done
+          for f in CeyoCity.apk CeyoCity-PC.zip CeyoLauncher.zip pc.json apk.json; do case " $AD " in *" $f "*) ;; *) echo "eksik: $f, aktarilmadi"; exit 1;; esac; done
           if [ "$(gh release view "$TAG" -R "$B" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then echo "zaten burada"; exit 0; fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: İndir ve doğrula
@@ -38,7 +38,7 @@ jobs:
         env: { TAG: "${{ steps.bak.outputs.tag }}" }
         run: |
           set -euo pipefail
-          mkdir d; gh release download "$TAG" -R "$K" -D d -p CeyoCity.apk -p CeyoCity-PC.zip -p CeyoLauncher.zip -p CeyoLauncher.apk -p pc.json -p apk.json
+          mkdir d; gh release download "$TAG" -R "$K" -D d -p CeyoCity.apk -p CeyoCity-PC.zip -p CeyoLauncher.zip -p pc.json -p apk.json
           # GitHub'in tuttugu ozetlerle karsilastir
           gh api "repos/$K/releases/tags/$TAG" --jq '.assets[]|select(.digest!=null)|(.digest|ltrimstr("sha256:"))+"  d/"+.name' > oz.txt; grep -v json oz.txt | sha256sum -c -
           # imza + boyut + ozet: PC ZIP'i ve APK
@@ -57,16 +57,16 @@ jobs:
           {
             echo "## İndir"; echo
             echo "| | |"; echo "|---|---|"
-            echo "| **Android** | [CeyoLauncher.apk](https://github.com/$B/releases/download/$TAG/CeyoLauncher.apk) |"
+            echo "| **Android** | [CeyoCity.apk](https://github.com/$B/releases/download/$TAG/CeyoCity.apk) |"
             echo "| **Bilgisayar (Windows)** | [CeyoLauncher.zip](https://github.com/$B/releases/download/$TAG/CeyoLauncher.zip) |"
             echo; echo "Bilgisayarda ZIP'i bir klasöre çıkar, **CeyoLauncher.exe**'yi aç. Oyunu ve güncellemeleri launcher indirir."
-            echo "Android'de launcher'ı kur, aç, oyunu o indirip kurar."
-            echo; echo "Launcher istemeyen için oyunun kendisi: [CeyoCity.apk](https://github.com/$B/releases/download/$TAG/CeyoCity.apk) (Android), [CeyoCity-PC.zip](https://github.com/$B/releases/download/$TAG/CeyoCity-PC.zip) (Windows)"
+            echo "Android'de APK'yı indirip kur, launcher gerekmez."
+            echo; echo "Launcher istemeyen için oyunun kendisi: [CeyoCity-PC.zip](https://github.com/$B/releases/download/$TAG/CeyoCity-PC.zip) (Windows)"
             echo; echo "## Bu sürümde"; echo
             jq -r '.notlar[]|"- "+.' b.json
           } > not.md
           gh release delete "$TAG" -R "$B" --yes --cleanup-tag 2>/dev/null || true     # yarim kalmis taslak
-          gh release create "$TAG" -R "$B" --target main --draft --title "Ceyo City $S" --notes-file not.md d/CeyoCity.apk d/CeyoCity-PC.zip d/CeyoLauncher.zip d/CeyoLauncher.apk surumler.json
+          gh release create "$TAG" -R "$B" --target main --draft --title "Ceyo City $S" --notes-file not.md d/CeyoCity.apk d/CeyoCity-PC.zip d/CeyoLauncher.zip surumler.json
           gh release edit "$TAG" -R "$B" --draft=false --latest
           git add surumler.json
           git -c user.name=ceyo0134 -c user.email=ceyo0134@users.noreply.github.com commit -qm "Ceyo City $S" && git push -q
